@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oshxona buyurtma</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#17211a;--mut:#617066;--acc:#1d7a46;--line:#d9e0da}
+@media (prefers-color-scheme:dark){:root{--bg:#101512;--card:#1a221d;--ink:#eef3ef;--mut:#9caba0;--acc:#4ecf84;--line:#2d3a32}}
+*{box-sizing:border-box}body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:460px;margin:auto}h1{font-size:22px;margin:4px 0 12px}h2{font-size:17px;margin:18px 0 8px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px}
+.row{display:flex;align-items:center;gap:8px}.row>div{flex:1;min-width:0}small{display:block;color:var(--mut)}
+button{border:0;border-radius:10px;background:var(--acc);color:var(--card);font:600 16px system-ui;padding:11px 14px;text-align:center}
+.s{background:transparent;color:var(--ink);border:1px solid var(--line)}
+select{width:100%;padding:11px;margin-bottom:8px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+summary{font-weight:700;cursor:pointer}details>*:nth-child(2){margin-top:10px}
+.item{border-top:1px solid var(--line);padding:8px 0}
+input{width:100%;padding:11px;margin-bottom:8px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.row input{width:62px;margin:0;text-align:center}pre{white-space:pre-wrap;font:14px/1.5 system-ui;margin:6px 0}
+.warn{color:#c0392b}
+</style>
+</head>
+<body>
+<main>
+<h1>🍽 Oshxona buyurtma</h1>
+<details class="c" id="book"><summary>👤 Kontaktlar</summary>
+<div id="contacts"></div>
+<small style="margin-top:8px">Yangi odam qo'shish uchun unga botni yuboring va <b>/start</b> bosishini ayting. Keyin botdagi "🍽 Buyurtma" tugmasini qaytadan bosing.</small>
+</details>
+<div id="list"></div>
+<h2>Buyurtma</h2>
+<div id="orders"></div>
+<button id="send" style="width:100%;margin-bottom:8px">📤 Yuborish</button>
+<small id="serr" class="warn" role="status" style="margin-bottom:8px"></small>
+<button class="s" id="clear" style="width:100%">Miqdorlarni tozalash</button>
+</main>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand()}
+const SECS=['🥤 Ichimliklar','🥕 Sabzavotlar',"🌿 Ko'katlar","🥩 Go'sht mahsulotlari",'🍰 Shirinliklar','🧽 Tozalik mahsulotlari','🌾 Donlik mahsulotlar','🧂 Ziravorlar',"🛒 Do'kondan mahsulotlar"];
+const UNITS=['dona','tara','kg','gramm','blok','qop',"bog'",'litr','pachka'];
+const DEF=[[['Coca-Cola 1 L','blok'],['Coca-Cola 1.5 L','blok']],[['Kartoshka','qop'],['Piyoz','qop'],['Sabzi','kg']],[['Ukrop',"bog'"],['Kashnich',"bog'"]],[["Mol go'shti",'kg'],['Tovuq','kg']],[['Shakar','kg']],[['Idish yuvish vositasi','dona'],['Salfetka','pachka']],[['Guruch','kg'],['Un','qop']],[['Tuz','pachka'],['Zira','gramm']],[['Non','dona']]];
+const $=i=>document.getElementById(i);
+const el=(t,p,x,c)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;p.append(e);return e};
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+
+// Kontaktlar botdan keladi: ?c=[{"id":"123","n":"Ali"}]
+let CONTACTS=[];
+try{CONTACTS=JSON.parse(new URLSearchParams(location.search).get('c')||'[]').filter(k=>k&&k.id&&k.n)}catch(e){}
+const cname=id=>{const k=CONTACTS.find(k=>String(k.id)===String(id));return k?k.n:null};
+
+let data=read('oshxona_bot')||{items:DEF.flatMap((a,s)=>a.map(([name,unit])=>({s,name,unit,q:0}))),pick:{}};
+const save=()=>{try{localStorage.setItem('oshxona_bot',JSON.stringify(data))}catch(e){}};
+function del(p,fn){const b=el('button',p,'✕','s');b.setAttribute('aria-label',"O'chirish");b.onclick=()=>{if(b.textContent==='✕'){b.textContent="O'chirilsinmi?";return}fn();save();draw()}}
+const open=new Set();
+function draw(){
+ $('contacts').textContent='';
+ if(!CONTACTS.length)el('div',$('contacts'),"Hali hech kim yo'q.",'item');
+ CONTACTS.forEach(k=>{const r=el('div',$('contacts'),undefined,'row item'),d=el('div',r);el('b',d,k.n)});
+ $('list').textContent='';
+ SECS.forEach((sec,s)=>{
+  const box=el('details',$('list'),undefined,'c');box.open=open.has(s);box.ontoggle=()=>box.open?open.add(s):open.delete(s);
+  el('summary',box,sec);
+  const inner=el('div',box);
+  const pick=el('select',inner);pick.setAttribute('aria-label',sec+': kimga yuborilsin');
+  el('option',pick,'Kimga yuborilsin?').value='';
+  CONTACTS.forEach(k=>el('option',pick,k.n).value=String(k.id));
+  pick.value=data.pick[s]||'';if(pick.selectedIndex<0)pick.value='';
+  pick.onchange=()=>{data.pick[s]=pick.value;save();orders()};
+  data.items.filter(i=>i.s===s).forEach(it=>{
+   const r=el('div',inner,undefined,'row item'),d=el('div',r);el('b',d,it.name);el('small',d,it.unit);
+   const q=el('input',r);q.type='number';q.min=0;q.step='any';q.inputMode='decimal';q.value=it.q||'';q.placeholder='0';q.setAttribute('aria-label',it.name);
+   q.oninput=()=>{it.q=Math.max(0,parseFloat(q.value)||0);save();orders()};
+   del(r,()=>data.items.splice(data.items.indexOf(it),1));
+  });
+  const f=el('form',inner,undefined,'item'),name=el('input',f),unit=el('select',f);
+  name.placeholder='Yangi mahsulot nomi';name.required=true;name.setAttribute('aria-label','Yangi mahsulot nomi');unit.setAttribute('aria-label',"O'lchov");
+  UNITS.forEach(u=>el('option',unit,u));
+  el('button',f,"Qo'shish",'s').style.width='100%';
+  f.onsubmit=e=>{e.preventDefault();if(!name.value.trim())return;data.items.push({s,name:name.value.trim(),unit:unit.value,q:0});save();draw()};
+ });
+ orders();
+}
+// Buyurtmalarni kontakt bo'yicha guruhlaydi: Map(id -> matn qismlari)
+function group(){
+ const g=new Map();
+ SECS.forEach((sec,s)=>{
+  const list=data.items.filter(i=>i.s===s&&i.q>0);if(!list.length)return;
+  const id=cname(data.pick[s])?String(data.pick[s]):'';
+  g.set(id,[...(g.get(id)||[]),sec+':\n'+list.map(i=>'• '+i.name+' — '+i.q+' '+i.unit).join('\n')]);
+ });
+ return g;
+}
+const msg=parts=>'Assalomu alaykum! Buyurtma:\n\n'+parts.join('\n\n');
+function orders(){
+ const box=$('orders');box.textContent='';$('serr').textContent='';
+ const g=group();
+ g.forEach((parts,id)=>{
+  const text=msg(parts),c=el('div',box,undefined,'c');
+  el('b',c,id?cname(id):'Kontakt tanlanmagan');el('pre',c,text);
+  if(!id)el('small',c,CONTACTS.length?"Bo'lim ichida kimga yuborilishini tanlang.":"Avval Kontaktlarga odam qo'shing.",'warn');
+  const n=el('button',c,'Matndan nusxa olish','s');n.style.cssText='width:100%;margin-top:8px';
+  n.onclick=async()=>{try{await navigator.clipboard.writeText(text);n.textContent='Nusxa olindi ✓'}catch(e){n.textContent="Nusxa olib bo'lmadi"}};
+ });
+ if(!g.size)el('div',box,'Hali hech narsa tanlanmadi.','c');
+}
+$('send').onclick=()=>{
+ const g=group(),err=$('serr');
+ if(!g.size){err.textContent='Avval miqdor kiriting.';return}
+ if(g.has('')){err.textContent="Har bir bo'limda kimga yuborilishini tanlang.";return}
+ const out=[...g].map(([id,parts])=>({to:id,text:msg(parts)}));
+ const json=JSON.stringify(out);
+ if(new TextEncoder().encode(json).length>4000){err.textContent="Buyurtma juda katta. Ikki qismga bo'lib yuboring.";return}
+ if(!tg||!tg.initData){err.textContent='Bu sahifani Telegram botdagi "🍽 Buyurtma" tugmasi orqali oching.';return}
+ tg.sendData(json); // bot qabul qiladi va har bir odamga yuboradi; oyna yopiladi
+};
+$('clear').onclick=()=>{data.items.forEach(i=>i.q=0);save();draw()};
+draw();
+</script>
+</body>
+</html>
